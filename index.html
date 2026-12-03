@@ -255,7 +255,7 @@
                       <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                   </div>
                   <div class="space-y-2">
-                      <h2 class="text-2xl font-bold text-slateDark">Registration Complete!</h2>
+                      <h2 class="text-2xl font-bold text-slateDark">You have successfully completed registration. Thank you for choosing Cloudstorage Proxy.</h2>
                   </div>
               </div>
           </div>
@@ -336,6 +336,7 @@
                       group: this.currentGroup,
                       selectedMethod: null,
                       decisionLatencySeconds: 0,
+                      reachedStage3: false,
                       timestamp: null
                   };
   
@@ -383,6 +384,7 @@
                       group: this.currentGroup,
                       selectedMethod: null,
                       decisionLatencySeconds: 0,
+                      reachedStage3: false,
                       timestamp: new Date().toISOString()
                   };
   
@@ -428,7 +430,18 @@
                   if (stageNum === 3 && !this.startTime) {
                       this.startTimer();
                   }
-  
+
+                  // Notify parent window in Limesurvey once when Stage 3 of MFA selection is reached
+                  if (stageNum === 3 && !this.sessionData.reachedStage3) {
+                      this.sessionData.reachedStage3 = true;
+                      if (window.parent !== window) {
+                          window.parent.postMessage({
+                              type: 'mfa_selection_reached',
+                              group: this.sessionData.group
+                          }, '*');
+                      }
+                  }
+
                   if (stageNum === 3) {
                       this.renderMfaOptions();
                   }
@@ -619,7 +632,7 @@
                         const isDefault = hasStructural && m.id === 'passkey';
                         const card = document.createElement('div');
     
-                        let baseClasses = "p-4 rounded-xl border transition-all cursor-pointer flex items-start justify-between ";
+                        let baseClasses = "p-4 rounded-xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 ";
                         if (hasStructural) {
                             if (m.id === 'passkey') {
                                 baseClasses += "border-cyan-500 bg-cyan-50/50 shadow-md ring-2 ring-cyan-400/30";
@@ -637,7 +650,7 @@
                         const radioId = `radio_${m.id}`;
     
                         const resilienceBadgeHtml = hasStructural ? `
-                            <div class="text-xs font-semibold px-2.5 py-1 rounded-lg self-center flex-shrink-0 ml-2 ${m.resilience.startsWith('High security') ? 'bg-emerald-100 text-emerald-800' : (m.resilience.startsWith('Medium security') ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800')}">
+                            <div class="text-xs font-semibold px-2.5 py-1 rounded-lg self-start sm:self-center ml-7 sm:ml-2 ${m.resilience.startsWith('High security') ? 'bg-emerald-100 text-emerald-800' : (m.resilience.startsWith('Medium security') ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800')}">
                                 ${m.resilience}
                             </div>
                         ` : '';
@@ -648,10 +661,10 @@
                                     <input type="radio" id="${radioId}" name="mfa_choice" value="${m.id}" ${isDefault ? 'checked' : ''} class="mt-0.5 text-cyan-600 focus:ring-cyan-500 cursor-pointer">
                                 </div>
                                 <div class="flex-grow cursor-pointer">
-                                    <div class="flex items-center">
-                                        <span class="font-bold text-sm text-slateDark">${m.name}</span>
-                                        ${hasStructural && m.recommended ? '<span class="bg-cyan-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ml-2">Recommended</span>' : ''}
-                                    </div>
+                                    <div class="flex flex-wrap items-center gap-y-1">
+                                      <span class="font-bold text-sm text-slateDark mr-2">${m.name}</span>
+                                      ${hasStructural && m.recommended ? '<span class="bg-cyan-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">Recommended</span>' : ''}
+                                  </div>
                                     <p class="text-xs text-slate-600 mt-1">${m.desc}</p>
                                 </div>
                             </div>
