@@ -799,31 +799,20 @@
               }
   
   
-              // Saves latency and choice, notifies LimeSurvey (if embedded) or return_url, and opens Stage 4
+              // Saves latency and choice, notifies LimeSurvey (if embedded), and opens Stage 4
               finalizeMfaSelection(methodId) {
-                const latency = this.stopTimer();
-                this.sessionData.selectedMethod = methodId;
-                this.sessionData.decisionLatencySeconds = latency;
-            
-                this.sendToParent({
-                    type: 'mfa_experiment_complete',
-                    group: this.sessionData.group,
-                    method: methodId,
-                    latency: latency
-                });
-            
-                const urlParams = new URLSearchParams(window.location.search);
-                const returnUrl = urlParams.get('return_url');
-                if (returnUrl) {
-                    const separator = returnUrl.includes('?') ? '&' : '?';
-                    const redirectFinal = `${returnUrl}${separator}group=${this.sessionData.group}&method=${this.sessionData.selectedMethod}&latency=${latency}&id=${this.sessionData.participantId}`;
-            
-                    setTimeout(() => {
-                        window.location.href = redirectFinal;
-                    }, 4000);
-                }
-            
-                this.goToStage(4);
+                  const latency = this.stopTimer();
+                  this.sessionData.selectedMethod = methodId;
+                  this.sessionData.decisionLatencySeconds = latency;
+              
+                  this.sendToParent({
+                      type: 'mfa_experiment_complete',
+                      group: this.sessionData.group,
+                      method: methodId,
+                      latency: latency
+                  });
+              
+                  this.goToStage(4);
               }
   
               // Returns to the landing card from Stage 1 while keeping the participant's assigned group unchanged
