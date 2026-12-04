@@ -329,18 +329,26 @@
                   this.currentGroup = Math.floor(Math.random() * 4) + 1;
                   this.currentStage = 1;
                   this.startTime = null;
-                  this.telemetryLogs = this.loadLogs();
                   this.participantId = 'P_' + Math.random().toString(36).substring(2, 9);
+                  this.reachedStage2 = false;
+                  this.reachedStage3 = false;
                   this.sessionData = {
                       participantId: this.participantId,
                       group: this.currentGroup,
                       selectedMethod: null,
                       decisionLatencySeconds: 0,
-                      reachedStage3: false,
                       timestamp: null
                   };
-  
+              
                   this.parseUrlParameters();
+              }
+              
+              // Zentrale Versandmethode für LimeSurvey (nur aktiv, wenn in iframe eingebettet)
+              sendToParent(payload) {
+                  if (window.parent && window.parent !== window) {
+                      // Sobald die genaue Ziel-Origin feststeht, '*' durch z. B. 'https://deine-limesurvey-domain.de' ersetzen
+                      window.parent.postMessage(payload, '*');
+                  }
               }
   
               // Reads optional ?group= and ?id= (or ?participant_id=) query parameters from the page URL
@@ -359,40 +367,24 @@
                   }
               }
   
-              // Loads previously saved experiment records from browser localStorage
-              loadLogs() {
-                  try {
-                      const saved = localStorage.getItem('mfa_experiment_telemetry');
-                      return saved ? JSON.parse(saved) : [];
-                  } catch (e) {
-                      return [];
-                  }
-              }
-  
-              // Persists current telemetryLogs to browser localStorage
-              saveLogs() {
-                  try {
-                      localStorage.setItem('mfa_experiment_telemetry', JSON.stringify(this.telemetryLogs));
-                  } catch (e) {}
-              }
-  
   
               // Hides the welcome card, shows the workflow container, starts a fresh session record, and opens Stage 1
               startExperiment() {
+                  this.reachedStage2 = false;
+                  this.reachedStage3 = false;
                   this.sessionData = {
                       participantId: this.participantId,
                       group: this.currentGroup,
                       selectedMethod: null,
                       decisionLatencySeconds: 0,
-                      reachedStage3: false,
                       timestamp: new Date().toISOString()
                   };
-  
+              
                   document.getElementById('setup-card').classList.add('hidden');
                   document.getElementById('workflow-container').classList.remove('hidden');
-  
+              
                   this.goToStage(1);
-              }
+}
   
               // Hides all workflow stages and shows only the requested stage, updating the header title
               goToStage(stageNum) {
@@ -426,27 +418,36 @@
   
                   title.innerText = (stageNum === 'briefing') ? stageInfo['briefing'].title : stageInfo[stageNum].title;
   
+                  // Information Nudge (Stage 2) erstmals erreicht -> Info an LimeSurvey senden
+                  if (stageNum === 2 && !this.reachedStage2) {
+                      this.reachedStage2 = true;
+                      this.sendToParent({
+                          type: 'mfa_info_nudge_reached',
+                          stage: 2,
+                          group: this.currentGroup
+                      });
+                  }
+                  
                   // Start measuring decision latency once the participant reaches the MFA selection screen
                   if (stageNum === 3 && !this.startTime) {
                       this.startTimer();
                   }
-
-                  // Notify parent window in Limesurvey once when Stage 3 of MFA selection is reached
-                  if (stageNum === 3 && !this.sessionData.reachedStage3) {
-                      this.sessionData.reachedStage3 = true;
-                      if (window.parent !== window) {
-                          window.parent.postMessage({
-                              type: 'mfa_selection_reached',
-                              group: this.sessionData.group
-                          }, '*');
-                      }
+                  
+                  // MFA-Auswahl / Structural Nudges (Stage 3) erstmals erreicht -> Info an LimeSurvey senden
+                  if (stageNum === 3 && !this.reachedStage3) {
+                      this.reachedStage3 = true;
+                      this.sendToParent({
+                          type: 'mfa_selection_reached',
+                          stage: 3,
+                          group: this.currentGroup
+                      });
                   }
-
+                  
                   if (stageNum === 3) {
                       this.renderMfaOptions();
                   }
               }
-  
+              
               // Records when Stage 3 began so decisionLatencySeconds can be calculated at completion
               startTimer() {
                 this.startTime = Date.now();
@@ -800,36 +801,29 @@
   
               // Saves latency and choice, notifies LimeSurvey (if embedded) or return_url, and opens Stage 4
               finalizeMfaSelection(methodId) {
-                  const latency = this.stopTimer();
-                  this.sessionData.selectedMethod = methodId;
-                  this.sessionData.decisionLatencySeconds = latency;
-  
-                  this.telemetryLogs.push({ ...this.sessionData });
-                  this.saveLogs();
-  
-                  // Sends completion payload to parent window when embedded inside an iframe (e.g., LimeSurvey)
-                  if (window.parent !== window) {
-                      window.parent.postMessage({
-                          type: 'mfa_experiment_complete',
-                          group: this.sessionData.group,
-                          method: methodId,
-                          latency: latency
-                      }, '*');
-                  }
-  
-                  // Redirects back to return_url with experiment parameters after a 4-second pause if supplied
-                  const urlParams = new URLSearchParams(window.location.search);
-                  const returnUrl = urlParams.get('return_url');
-                  if (returnUrl) {
-                      const separator = returnUrl.includes('?') ? '&' : '?';
-                      const redirectFinal = `${returnUrl}${separator}group=${this.sessionData.group}&method=${this.sessionData.selectedMethod}&latency=${latency}&id=${this.sessionData.participantId}`;
-  
-                      setTimeout(() => {
-                          window.location.href = redirectFinal;
-                      }, 4000);
-                  }
-  
-                  this.goToStage(4);
+                const latency = this.stopTimer();
+                this.sessionData.selectedMethod = methodId;
+                this.sessionData.decisionLatencySeconds = latency;
+            
+                this.sendToParent({
+                    type: 'mfa_experiment_complete',
+                    group: this.sessionData.group,
+                    method: methodId,
+                    latency: latency
+                });
+            
+                const urlParams = new URLSearchParams(window.location.search);
+                const returnUrl = urlParams.get('return_url');
+                if (returnUrl) {
+                    const separator = returnUrl.includes('?') ? '&' : '?';
+                    const redirectFinal = `${returnUrl}${separator}group=${this.sessionData.group}&method=${this.sessionData.selectedMethod}&latency=${latency}&id=${this.sessionData.participantId}`;
+            
+                    setTimeout(() => {
+                        window.location.href = redirectFinal;
+                    }, 4000);
+                }
+            
+                this.goToStage(4);
               }
   
               // Returns to the landing card from Stage 1 while keeping the participant's assigned group unchanged
