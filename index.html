@@ -81,7 +81,7 @@
               </div>
   
               <!-- Step 1: Collects basic account fields and validates email format and password rules -->
-              <div id="stage-1" class="p-4 sm:p-8 space-y-6">
+              <div id="stage-1" class="stage-panel p-4 sm:p-8 space-y-6">
                   <div>
                       <p class="text-sm text-slate-500">Please provide your details and create a secure password for your encrypted vault.</p>
                   </div>
@@ -158,7 +158,7 @@
               </div>
   
               <!-- Step 2.1: Explains why MFA is mandatory before moving on to risk info or method selection -->
-              <div id="stage-security-briefing" class="p-4 sm:p-8 space-y-6 hidden">
+              <div id="stage-security-briefing" class="stage-panel p-4 sm:p-8 space-y-6 hidden">
                   <div class="space-y-4 text-sm text-slate-700 leading-relaxed">
                       <p>
                           To guarantee the absolute confidentiality and integrity of your stored files against unauthorized access, credential stuffing, and cyber threats, <strong>Cloudstorage Proxy strictly mandates Multi-Factor Authentication</strong> for all user accounts.
@@ -178,7 +178,7 @@
               </div>
   
               <!-- Step 2.2 (Information Nudge): Shown only in groups 2 and 4 to warn about SIM-swapping -->
-              <div id="stage-2" class="p-4 sm:p-8 space-y-6 hidden">
+              <div id="stage-2" class="stage-panel p-4 sm:p-8 space-y-6 hidden">
                   <div class="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-lg">
                       <div class="flex items-center space-x-2">
                           <svg class="w-5 h-5 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
@@ -206,7 +206,7 @@
               </div>
   
               <!-- Step 3.1: Where participants pick an MFA option; order and styling depend on structural nudges -->
-              <div id="stage-3" class="p-4 sm:p-8 space-y-6 hidden">
+              <div id="stage-3" class="stage-panel p-4 sm:p-8 space-y-6 hidden">
                   <div>
                       <h2 class="text-xl font-bold text-slateDark">Select Multi-Factor Authentication</h2>
                       <p class="text-sm text-slate-500">Choose your preferred secondary security method to protect your account and encrypted files.</p>
@@ -228,7 +228,7 @@
               </div>
   
               <!-- Step 3.2: Simulated instructions screen shown after choosing TOTP app or Push notifications -->
-              <div id="stage-app-setup" class="p-4 sm:p-8 space-y-6 hidden">
+              <div id="stage-app-setup" class="stage-panel p-4 sm:p-8 space-y-6 hidden">
                   <div class="space-y-4 text-sm text-slate-700 leading-relaxed">
                       <p id="app-setup-instructions"></p>
                       <div class="bg-amber-50 border border-amber-200 p-3.5 rounded-lg text-xs text-amber-900 flex items-start space-x-2 text-left">
@@ -250,7 +250,7 @@
               </div>
   
               <!-- Step 4: Final completion screen shown once enrolment finishes -->
-              <div id="stage-4" class="p-4 sm:p-8 space-y-6 text-center hidden">
+              <div id="stage-4" class="stage-panel p-4 sm:p-8 space-y-6 text-center hidden">
                   <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
                       <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                   </div>
@@ -321,25 +321,16 @@
           Cloudstorage Proxy Registration Simulation
       </footer>
   
-      <!-- Main application class handling group assignment, step navigation, MFA rendering, and logging -->
+      <!-- Main application class handling group assignment, stage navigation, MFA rendering, and logging -->
       <script>
           class MFAExperimentApp {
-              // Sets up initial session state, randomly picks a group (1–4), and applies any URL overrides
+              // Stores the active experimental group (1–4), current stage, Stage 3 start timestamp, and selected MFA method
               constructor() {
                   this.currentGroup = Math.floor(Math.random() * 4) + 1;
                   this.currentStage = 1;
                   this.startTime = null;
-                  this.participantId = 'P_' + Math.random().toString(36).substring(2, 9);
-                  this.reachedStage2 = false;
-                  this.reachedStage3 = false;
-                  this.sessionData = {
-                      participantId: this.participantId,
-                      group: this.currentGroup,
-                      selectedMethod: null,
-                      decisionLatencySeconds: 0,
-                      timestamp: null
-                  };
-              
+                  this.pendingMethod = null;
+                  
                   this.parseUrlParameters();
                   this.setupAutoResize();
               }
@@ -382,22 +373,12 @@
               setupAutoResize() {
                   window.addEventListener('load', () => this.notifyHeight());
                   window.addEventListener('resize', () => this.notifyHeight());
-                  if (typeof ResizeObserver !== 'undefined' && document.body) {
-                      const observer = new ResizeObserver(() => this.notifyHeight());
-                      observer.observe(document.body);
-                  }
               }
   
-              // Reads optional ?group= and ?id= (or ?participant_id=) query parameters from the page URL
+              // Reads optional ?group= query parameters from the page URL
               parseUrlParameters() {
                   const urlParams = new URLSearchParams(window.location.search);
                   const groupParam = urlParams.get('group');
-                  const idParam = urlParams.get('id') || urlParams.get('participant_id');
-  
-                  if (idParam) {
-                      this.participantId = idParam;
-                      this.sessionData.participantId = idParam;
-                  }
   
                   if (groupParam && [1, 2, 3, 4].includes(parseInt(groupParam))) {
                       this.currentGroup = parseInt(groupParam);
@@ -407,32 +388,16 @@
   
               // Hides the welcome card, shows the workflow container, starts a fresh session record, and opens Stage 1
               startExperiment() {
-                  this.reachedStage2 = false;
-                  this.reachedStage3 = false;
-                  this.sessionData = {
-                      participantId: this.participantId,
-                      group: this.currentGroup,
-                      selectedMethod: null,
-                      decisionLatencySeconds: 0,
-                      timestamp: new Date().toISOString()
-                  };
-              
                   document.getElementById('setup-card').classList.add('hidden');
                   document.getElementById('workflow-container').classList.remove('hidden');
-              
                   this.goToStage(1);
-}
+              }
   
               // Hides all workflow stages and shows only the requested stage, updating the header title
               goToStage(stageNum) {
                   this.currentStage = stageNum;
   
-                  document.getElementById('stage-1').classList.add('hidden');
-                  document.getElementById('stage-security-briefing').classList.add('hidden');
-                  document.getElementById('stage-2').classList.add('hidden');
-                  document.getElementById('stage-3').classList.add('hidden');
-                  document.getElementById('stage-app-setup').classList.add('hidden');
-                  document.getElementById('stage-4').classList.add('hidden');
+                  document.querySelectorAll('.stage-panel').forEach(el => el.classList.add('hidden'));
   
                   if (stageNum === 'briefing') {
                       document.getElementById('stage-security-briefing').classList.remove('hidden');
@@ -455,34 +420,15 @@
   
                   title.innerText = (stageNum === 'briefing') ? stageInfo['briefing'].title : stageInfo[stageNum].title;
   
-                  // Information Nudge (Stage 2) erstmals erreicht -> Info an LimeSurvey senden
-                  if (stageNum === 2 && !this.reachedStage2) {
-                      this.reachedStage2 = true;
-                      this.sendToParent({
-                          type: 'mfa_info_nudge_reached',
-                          stage: 2,
-                          group: this.currentGroup
-                      });
-                  }
-                  
                   // Start measuring decision latency once the participant reaches the MFA selection screen
                   if (stageNum === 3 && !this.startTime) {
                       this.startTimer();
                   }
                   
-                  // MFA-Auswahl / Structural Nudges (Stage 3) erstmals erreicht -> Info an LimeSurvey senden
-                  if (stageNum === 3 && !this.reachedStage3) {
-                      this.reachedStage3 = true;
-                      this.sendToParent({
-                          type: 'mfa_selection_reached',
-                          stage: 3,
-                          group: this.currentGroup
-                      });
-                  }
-                  
                   if (stageNum === 3) {
                       this.renderMfaOptions();
                   }
+                  // Wait one frame so layout changes are applied before measuring height
                   requestAnimationFrame(() => this.notifyHeight());
               }
               
@@ -840,12 +786,10 @@
               // Saves latency and choice, notifies LimeSurvey (if embedded), and opens Stage 4
               finalizeMfaSelection(methodId) {
                   const latency = this.stopTimer();
-                  this.sessionData.selectedMethod = methodId;
-                  this.sessionData.decisionLatencySeconds = latency;
-              
+                  // Send final telemetry once enrolment/selection finishes so LimeSurvey can unlock navigation and persist results
                   this.sendToParent({
                       type: 'mfa_experiment_complete',
-                      group: this.sessionData.group,
+                      group: this.currentGroup,
                       method: methodId,
                       latency: latency
                   });
