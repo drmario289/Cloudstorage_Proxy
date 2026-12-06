@@ -344,7 +344,7 @@
                   this.setupAutoResize();
               }
               
-              // Zentrale Versandmethode für LimeSurvey (nur aktiv, wenn in iframe eingebettet)
+              // Central sending method for Limesurvey, if website is embedded in iframe
               sendToParent(payload) {
                   if (window.parent && window.parent !== window) {
                       // Sobald die genaue Ziel-Origin feststeht, '*' durch z. B. 'https://deine-limesurvey-domain.de' ersetzen
@@ -352,15 +352,29 @@
                   }
               }
   
-              // Meldet die aktuelle Inhaltshöhe an LimeSurvey, damit das iframe auf Desktop & Mobilgeräten ohne Doppel-Scrollen passt
+              // Notfication of height to LimeSurvey for better display on mobile devices without scrolling
               notifyHeight() {
-                  const bodyHeight = document.body ? document.body.scrollHeight : 0;
-                  const docHeight = document.documentElement ? document.documentElement.scrollHeight : 0;
-                  const height = Math.max(bodyHeight, docHeight);
-                  if (height > 0) {
+                  const header = document.querySelector('header');
+                  const footer = document.querySelector('footer');
+                  const setupCard = document.getElementById('setup-card');
+                  const workflow = document.getElementById('workflow-container');
+              
+                  const headerH = header ? header.offsetHeight : 0;
+                  const footerH = footer ? footer.offsetHeight : 0;
+              
+                  let activeContentH = 0;
+                  if (workflow && !workflow.classList.contains('hidden')) {
+                      activeContentH = workflow.offsetHeight;
+                  } else if (setupCard && !setupCard.classList.contains('hidden')) {
+                      activeContentH = setupCard.offsetHeight;
+                  }
+              
+                  // Use vertical distances (p-4 sm:p-6 + Puffer)
+                  const totalHeight = headerH + activeContentH + footerH + 64;
+                  if (totalHeight > 80) {
                       this.sendToParent({
                           type: 'mfa_resize',
-                          height: height
+                          height: Math.ceil(totalHeight)
                       });
                   }
               }
