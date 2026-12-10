@@ -199,8 +199,8 @@
                       <button onclick="app.goBack(2)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-3 px-5 rounded-xl transition-all border border-slate-300 text-sm cursor-pointer">
                           Back
                       </button>
-                      <button onclick="app.completeStage2()" class="flex-grow bg-slateDark hover:bg-slate-800 text-white font-semibold py-3 px-6 rounded-xl shadow transition-all text-sm cursor-pointer">
-                          I understand the risks
+                      <button id="stage2-continue-btn" type="button" onclick="app.completeStage2()" disabled class="flex-grow bg-slate-300 text-slate-500 font-semibold py-3 px-6 rounded-xl shadow-sm cursor-not-allowed transition-all text-sm">
+                          Please wait...
                       </button>
                   </div>
               </div>
@@ -330,6 +330,9 @@
                   this.currentStage = 1;
                   this.startTime = null;
                   this.pendingMethod = null;
+                  this.stage2Timer = null;
+                  this.stage2WaitSeconds = 15;
+                  this.stage2CountdownCompleted = false;
                   
                   this.parseUrlParameters();
                   this.setupAutoResize();
@@ -395,6 +398,7 @@
   
               // Hides all workflow stages and shows only the requested stage, updating the header title
               goToStage(stageNum) {
+                  this.clearStage2Timer();
                   this.currentStage = stageNum;
   
                   document.querySelectorAll('.stage-panel').forEach(el => el.classList.add('hidden'));
@@ -419,6 +423,15 @@
                   };
   
                   title.innerText = (stageNum === 'briefing') ? stageInfo['briefing'].title : stageInfo[stageNum].title;
+                  
+                  // Setting of countdown for activating continue-button in information nudge
+                  if (stageNum === 2) {
+                      if (this.stage2CountdownCompleted) {
+                          this.enableStage2Button();
+                      } else {
+                          this.startStage2Countdown(this.stage2WaitSeconds);
+                      }
+                  }
   
                   // Start measuring decision latency once the participant reaches the MFA selection screen
                   if (stageNum === 3 && !this.startTime) {
@@ -430,6 +443,49 @@
                   }
                   // Wait one frame so layout changes are applied before measuring height
                   requestAnimationFrame(() => this.notifyHeight());
+              }
+              
+              // Clears any running Stage 2 countdown interval so leaving the screen never leaves orphan timers
+              clearStage2Timer() {
+                  if (this.stage2Timer) {
+                      clearInterval(this.stage2Timer);
+                      this.stage2Timer = null;
+                  }
+              }
+
+              // Disables the Stage 2 continue button and counts down from `seconds` before enabling it
+              startStage2Countdown(seconds = this.stage2WaitSeconds) {
+                  this.clearStage2Timer();
+
+                  const btn = document.getElementById('stage2-continue-btn');
+                  if (!btn) return;
+
+                  let remaining = seconds;
+                  btn.disabled = true;
+                  btn.className = "flex-grow bg-slate-300 text-slate-500 font-semibold py-3 px-6 rounded-xl shadow-sm cursor-not-allowed transition-all text-sm";
+                  btn.innerText = `Please wait (${remaining}s)`;
+
+                  this.stage2Timer = setInterval(() => {
+                      remaining -= 1;
+                  
+                      if (remaining > 0) {
+                          btn.innerText = `Please wait (${remaining}s)`;
+                      } else {
+                          this.clearStage2Timer();
+                          this.stage2CountdownCompleted = true;
+                          this.enableStage2Button();
+                      }
+                  }, 1000);
+              }
+              
+              
+              enableStage2Button() {
+                  const btn = document.getElementById('stage2-continue-btn');
+                  if (!btn) return;
+              
+                  btn.disabled = false;
+                  btn.className = "flex-grow bg-slateDark hover:bg-slate-800 text-white font-semibold py-3 px-6 rounded-xl shadow transition-all text-sm cursor-pointer";
+                  btn.innerText = "I understand the risks";
               }
               
               // Records when Stage 3 began so decisionLatencySeconds can be calculated at completion
@@ -802,7 +858,8 @@
                   this.currentStage = 1;
                   this.startTime = null;
                   this.pendingMethod = null;
-  
+                  this.stage2CountdownCompleted = false;
+              
                   document.getElementById('workflow-container').classList.add('hidden');
                   document.getElementById('setup-card').classList.remove('hidden');
               }
